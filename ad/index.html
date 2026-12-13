@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Danson — рекламный ролик</title>
+<style>
+  @font-face { font-family: Inter; font-weight: 300; src: url(fonts/inter-latin-300-normal.woff2) format('woff2'); }
+  @font-face { font-family: Inter; font-weight: 300; src: url(fonts/inter-cyrillic-300-normal.woff2) format('woff2'); unicode-range: U+0400-04FF; }
+  @font-face { font-family: Inter; font-weight: 600; src: url(fonts/inter-latin-600-normal.woff2) format('woff2'); }
+  @font-face { font-family: Inter; font-weight: 600; src: url(fonts/inter-cyrillic-600-normal.woff2) format('woff2'); unicode-range: U+0400-04FF; }
+  @font-face { font-family: Inter; font-weight: 700; src: url(fonts/inter-latin-700-normal.woff2) format('woff2'); }
+  @font-face { font-family: Inter; font-weight: 700; src: url(fonts/inter-cyrillic-700-normal.woff2) format('woff2'); unicode-range: U+0400-04FF; }
+  html, body { margin: 0; background: #000; color: #888; font: 14px Inter, sans-serif; }
+  canvas { display: block; width: 100vw; height: auto; max-height: 100vh; object-fit: contain; }
+  #bar { position: fixed; bottom: 8px; left: 8px; opacity: .6; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<div id="bar"><button id="play">▶ / ❚❚</button> <span id="tc"></span></div>
+<script>
+/* ============================================================
+   НАСТРОЙКИ РОЛИКА — меняйте тексты и фото здесь.
+   image: путь к фото (лучше PNG с прозрачным фоном или фото на чёрном).
+   Если файла нет, рисуется стилизованная заглушка.
+   ============================================================ */
+const CONFIG = {
+  brand: 'DANSON',
+  slogan: 'Бей первым.',
+  products: {
+    gloves: { image: 'assets/gloves.png', line: 'Создана для удара.' },
+    helmet: { image: 'assets/helmet.png', line: 'Защита без компромиссов.' },
+    wraps:  { image: 'assets/wraps.png',  line: 'Каждый слой на своём месте.' },
+  },
+  rhythm: ['Сила.', 'Точность.', 'Скорость.', 'Характер.'],
+  lineup: 'Экипировка Danson.',
+};
+const W = 1920, H = 1080, DURATION = 28, FPS = 30;
+
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+
+/* ---------- helpers ---------- */
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => { t = clamp(t); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+const easeOut = t => 1 - Math.pow(1 - clamp(t), 3);
+const ramp = (t, a, b) => clamp((t - a) / (b - a));
+// fade in over [a, a+fi], hold, fade out over [b-fo, b]
+const env = (t, a, b, fi = .6, fo = .6) => Math.min(ease(ramp(t, a, a + fi)), 1 - ease(ramp(t, b - fo, b)));
+
+function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
+/* ---------- placeholder product drawings (1000x1000 sprites) ---------- */
+function shade(g, fillA, fillB, cx, cy) {
+  // body gradient + key light + rim, applied with source-atop onto the shape already drawn
+  g.globalCompositeOperation = 'source-atop';
+  let gr = g.createLinearGradient(0, 0, 1000, 1000);
+  gr.addColorStop(0, fillA); gr.addColorStop(1, fillB);
+  g.fillStyle = gr; g.fillRect(0, 0, 1000, 1000);
+  gr = g.createRadialGradient(cx - 140, cy - 200, 20, cx - 140, cy - 200, 520);
+  gr.addColorStop(0, 'rgba(255,255,255,.38)'); gr.addColorStop(.35, 'rgba(255,255,255,.08)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 1000, 1000);
+  gr = g.createRadialGradient(cx + 160, cy + 260, 100, cx + 160, cy + 260, 620);
+  gr.addColorStop(0, 'rgba(0,0,0,.65)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 1000, 1000);
+  g.globalCompositeOperation = 'source-over';
+}
+
+function drawGlove() {
+  const c = mkCanvas(1000, 1000), g = c.getContext('2d');
+  g.beginPath();
+  g.ellipse(530, 360, 320, 270, -0.15, 0, Math.PI * 2);      // fist
+  g.ellipse(470, 520, 260, 200, 0, 0, Math.PI * 2);          // palm
+  g.ellipse(250, 470, 105, 175, -0.35, 0, Math.PI * 2);      // thumb
+  g.moveTo(330, 620); g.lineTo(690, 620); g.lineTo(710, 930); g.quadraticCurveTo(520, 960, 310, 930); g.closePath(); // cuff
+  g.fillStyle = '#000'; g.fill();
+  shade(g, '#8e1219', '#1c0305', 520, 420);
+  g.globalCompositeOperation = 'source-atop';
+  // knuckle seam + finger line
+  g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 6;
+  g.beginPath(); g.ellipse(560, 340, 240, 190, -0.15, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+  g.beginPath(); g.ellipse(250, 470, 105, 175, -0.35, -0.6, 1.4); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.10)'; g.lineWidth = 3;
+  g.beginPath(); g.ellipse(560, 346, 240, 190, -0.15, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+  // cuff band
+  const bg = g.createLinearGradient(340, 0, 680, 0);
+  bg.addColorStop(0, '#0b0b0b'); bg.addColorStop(.35, '#3a3a3a'); bg.addColorStop(1, '#050505');
+  g.fillStyle = bg; g.fillRect(330, 760, 360, 120);
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.font = '600 46px Inter'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.letterSpacing = '10px'; g.fillText(CONFIG.brand, 515, 822); g.letterSpacing = '0px';
+  g.globalCompositeOperation = 'source-over';
+  return c;
+}
+
+function drawHelmet() {
+  const c = mkCanvas(1000, 1000), g = c.getContext('2d');
+  g.beginPath();
+  g.ellipse(500, 470, 330, 400, 0, 0, Math.PI * 2);
+  g.fillStyle = '#000'; g.fill();
+  shade(g, '#2b2b2e', '#050506', 500, 470);
+  // face opening
+  g.globalCompositeOperation = 'destination-out';
+  g.beginPath(); g.ellipse(500, 560, 170, 210, 0, 0, Math.PI * 2); g.fill();
+  g.globalCompositeOperation = 'source-atop';
+  // inner padding rim
+  g.strokeStyle = 'rgba(160,20,26,.9)'; g.lineWidth = 26;
+  g.beginPath(); g.ellipse(500, 560, 184, 224, 0, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 3;
+  g.beginPath(); g.ellipse(500, 300, 250, 150, 0, Math.PI, Math.PI * 2); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '600 34px Inter'; g.textAlign = 'center';
+  g.letterSpacing = '8px'; g.fillText(CONFIG.brand, 500, 250); g.letterSpacing = '0px';
+  g.globalCompositeOperation = 'source-over';
+  return c;
+}
+
+function drawWraps() {
+  const c = mkCanvas(1000, 1000), g = c.getContext('2d');
+  // rolled wrap: cylinder seen at an angle + loose tail
+  g.beginPath();
+  g.roundRect(250, 360, 420, 300, 150);
+  g.moveTo(600, 600); g.bezierCurveTo(760, 700, 820, 760, 900, 900); g.lineTo(840, 930); g.bezierCurveTo(770, 800, 700, 740, 560, 660);
+  g.fillStyle = '#000'; g.fill();
+  shade(g, '#d6d6d8', '#2a2a2c', 450, 500);
+  g.globalCompositeOperation = 'source-atop';
+  g.strokeStyle = 'rgba(0,0,0,.22)'; g.lineWidth = 4;
+  for (let i = 0; i < 9; i++) { const x = 300 + i * 40; g.beginPath(); g.moveTo(x, 362); g.bezierCurveTo(x + 30, 450, x - 10, 560, x + 20, 660); g.stroke(); }
+  g.globalCompositeOperation = 'source-over';
+  // roll end face
+  g.beginPath(); g.ellipse(670, 510, 60, 150, 0, 0, Math.PI * 2);
+  const eg = g.createRadialGradient(670, 510, 5, 670, 510, 150);
+  eg.addColorStop(0, '#111'); eg.addColorStop(.2, '#777'); eg.addColorStop(.5, '#aaa'); eg.addColorStop(1, '#3a3a3a');
+  g.fillStyle = eg; g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2;
+  for (let r = 20; r < 150; r += 18) { g.beginPath(); g.ellipse(670, 510, r * .4, r, 0, 0, Math.PI * 2); g.stroke(); }
+  return c;
+}
+
+/* ---------- load products (photo if present, otherwise placeholder) ---------- */
+const sprites = {};
+function loadImg(src) {
+  return new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+}
+async function prepare() {
+  await document.fonts.load('300 40px Inter'); await document.fonts.load('600 40px Inter'); await document.fonts.load('700 40px Inter');
+  for (const w of [300, 600, 700]) await document.fonts.load(`${w} 40px Inter`, 'АБВабв');
+  const fallback = { gloves: drawGlove, helmet: drawHelmet, wraps: drawWraps };
+  for (const k of Object.keys(CONFIG.products)) {
+    const img = await loadImg(CONFIG.products[k].image);
+    if (img) { // fit photo into a 1000x1000 sprite
+      const c = mkCanvas(1000, 1000), g = c.getContext('2d');
+      const s = Math.min(900 / img.width, 900 / img.height);
+      g.drawImage(img, 500 - img.width * s / 2, 500 - img.height * s / 2, img.width * s, img.height * s);
+      sprites[k] = c;
+    } else sprites[k] = fallback[k]();
+  }
+}
+
+/* ---------- drawing primitives ---------- */
+const tmp = mkCanvas(1000, 1000), tg = tmp.getContext('2d');
+
+// product with a moving specular sweep clipped to its shape
+function product(key, x, y, scale, rot, alpha, sweep = -1, light = 1) {
+  if (alpha <= 0) return;
+  tg.clearRect(0, 0, 1000, 1000);
+  tg.globalCompositeOperation = 'source-over';
+  tg.drawImage(sprites[key], 0, 0);
+  // overall exposure (light level)
+  if (light < 1) {
+    tg.globalCompositeOperation = 'source-atop';
+    tg.fillStyle = `rgba(0,0,0,${1 - light})`; tg.fillRect(0, 0, 1000, 1000);
+  }
+  if (sweep >= 0 && sweep <= 1) {
+    tg.globalCompositeOperation = 'source-atop';
+    const sx = lerp(-400, 1400, sweep);
+    const gr = tg.createLinearGradient(sx - 180, 0, sx + 180, 0);
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(.5, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    tg.save(); tg.translate(500, 500); tg.rotate(-0.35); tg.translate(-500, -500);
+    tg.fillStyle = gr; tg.fillRect(-500, -500, 2000, 2000); tg.restore();
+  }
+  tg.globalCompositeOperation = 'source-over';
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y); ctx.rotate(rot); ctx.scale(scale, scale);
+  // soft floor reflection
+  ctx.save(); ctx.globalAlpha = alpha * .12; ctx.scale(1, -1); ctx.drawImage(tmp, -500, -1500); ctx.restore();
+  ctx.drawImage(tmp, -500, -500);
+  ctx.restore();
+}
+
+function spotlight(x, y, r, a) {
+  if (a <= 0) return;
+  const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
+  gr.addColorStop(0, `rgba(255,255,255,${.10 * a})`); gr.addColorStop(.5, `rgba(255,255,255,${.035 * a})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+}
+
+function text(str, x, y, size, weight, alpha, opts = {}) {
+  if (alpha <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = `${weight} ${size}px Inter`;
+  ctx.textAlign = opts.align || 'center'; ctx.textBaseline = 'middle';
+  ctx.letterSpacing = (opts.spacing || 0) + 'px';
+  if (opts.gradient) {
+    const m = ctx.measureText(str).width;
+    const gr = ctx.createLinearGradient(x - m / 2, 0, x + m / 2, 0);
+    gr.addColorStop(0, '#9a9a9f'); gr.addColorStop(.5, '#ffffff'); gr.addColorStop(1, '#9a9a9f');
+    ctx.fillStyle = gr;
+  } else ctx.fillStyle = opts.color || '#f5f5f7';
+  ctx.fillText(str, x, y);
+  ctx.restore();
+}
+
+// headline that rises softly into place
+function line(str, t, a, b, y = 900, size = 64) {
+  const al = env(t, a, b, .8, .6);
+  text(str, W / 2, y + 18 * (1 - easeOut(ramp(t, a, a + 1.2))), size, 600, al, { spacing: -1 });
+}
+
+/* ---------- film grain + vignette ---------- */
+const grain = mkCanvas(512, 512);
+function makeGrain(seed) {
+  const g = grain.getContext('2d'), d = g.createImageData(512, 512);
+  let s = seed * 9301 + 49297;
+  for (let i = 0; i < d.data.length; i += 4) {
+    s = (s * 9301 + 49297) % 233280; const v = (s / 233280) * 255;
+    d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 10;
+  }
+  g.putImageData(d, 0, 0);
+}
+function finish(t) {
+  const gr = ctx.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * 1.05);
+  gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.85)');
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+  makeGrain(Math.floor(t * FPS) % 97 + 1);
+  ctx.fillStyle = ctx.createPattern(grain, 'repeat'); ctx.fillRect(0, 0, W, H);
+}
+
+/* ---------- timeline ---------- */
+function render(t) {
+  ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+
+  // 1. 0–3.5  Darkness, a blade of light reveals the glove's edge
+  if (t < 3.6) {
+    const a = env(t, .3, 3.6, 1.2, .4);
+    product('gloves', W / 2 + 60, H / 2 + 20, 1.25, -0.12, a, ramp(t, .6, 3.2), .12);
+    spotlight(W / 2, H / 2, 700, a * .4);
+  }
+
+  // 2. 3.5–9  Glove hero: slow push-in, light rises
+  if (t >= 3.4 && t < 9.1) {
+    const k = ramp(t, 3.4, 9.1), a = env(t, 3.4, 9.1, .7, .6);
+    spotlight(W / 2, H * .42, 900, a);
+    product('gloves', W / 2, H * .41, lerp(.76, .86, ease(k)), lerp(-.07, .04, ease(k)), a, ramp(t, 5.0, 7.4), lerp(.55, 1, easeOut(k * 2)));
+    line(CONFIG.products.gloves.line, t, 4.6, 8.9);
+  }
+
+  // 3. 9–13  Helmet drifts in from the left
+  if (t >= 8.9 && t < 13.1) {
+    const k = ramp(t, 8.9, 13.1), a = env(t, 8.9, 13.1, .7, .6);
+    spotlight(W / 2, H * .42, 900, a);
+    product('helmet', lerp(W / 2 - 90, W / 2 + 40, ease(k)), H * .45, lerp(.78, .84, k), 0, a, ramp(t, 10.2, 12.3));
+    line(CONFIG.products.helmet.line, t, 9.6, 12.9);
+  }
+
+  // 4. 13–17  Wraps, camera slides across
+  if (t >= 12.9 && t < 17.1) {
+    const k = ramp(t, 12.9, 17.1), a = env(t, 12.9, 17.1, .7, .5);
+    spotlight(W / 2, H * .42, 900, a);
+    product('wraps', lerp(W / 2 + 120, W / 2 - 40, ease(k)), H * .46, lerp(.9, .98, k), lerp(.05, -.03, k), a, ramp(t, 14.0, 16.4));
+    line(CONFIG.products.wraps.line, t, 13.6, 16.9);
+  }
+
+  // 5. 17–21  Rhythm: macro cuts, one word each
+  if (t >= 17 && t < 21) {
+    const i = Math.min(3, Math.floor(t - 17)), lt = t - 17 - i;
+    const crops = [
+      ['gloves', 2.6, 380, 200, -.1],   // knuckles
+      ['helmet', 2.3, -40, 360, 0],     // padding rim
+      ['wraps', 2.4, -260, 40, .1],     // roll end
+      ['gloves', 2.5, 30, -380, 0],     // cuff logo
+    ][i];
+    const a = Math.min(easeOut(lt / .12), 1 - ramp(lt, .88, 1));
+    spotlight(W / 2, H / 2, 900, a);
+    product(crops[0], W / 2 + crops[2], H / 2 + crops[3], crops[1] + lt * .12, crops[4], a, lt);
+    ctx.fillStyle = `rgba(0,0,0,${.45 * a})`; ctx.fillRect(0, 0, W, H);
+    text(CONFIG.rhythm[i], W / 2, H / 2, 150, 700, a * easeOut(ramp(lt, .05, .3)), { spacing: -4 });
+  }
+
+  // 6. 21–24.5  Line-up under a top light
+  if (t >= 21 && t < 24.6) {
+    const k = ramp(t, 21, 24.6), a = env(t, 21, 24.6, .9, .6);
+    const top = ctx.createRadialGradient(W / 2, -200, 50, W / 2, -200, 1300);
+    top.addColorStop(0, `rgba(255,255,255,${.16 * a})`); top.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = top; ctx.fillRect(0, 0, W, H);
+    const s = lerp(.5, .54, k), dy = H * .45;
+    product('helmet', W / 2 - 520, dy, s, .05, a * easeOut(ramp(t, 21, 22)), ramp(t, 22.4, 24));
+    product('gloves', W / 2, dy - 10, s * 1.08, -.05, a * easeOut(ramp(t, 21.3, 22.3)), ramp(t, 22.6, 24.2));
+    product('wraps', W / 2 + 520, dy + 20, s * 1.05, 0, a * easeOut(ramp(t, 21.6, 22.6)), ramp(t, 22.8, 24.4));
+    line(CONFIG.lineup, t, 21.8, 24.5, 900, 58);
+  }
+
+  // 7. 24.5–28  Logo
+  if (t >= 24.5) {
+    const a = env(t, 24.5, 28, 1.0, .9);
+    spotlight(W / 2, H / 2, 800, a * .7);
+    const sp = lerp(8, 30, easeOut(ramp(t, 24.5, 27.5)));
+    text(CONFIG.brand, W / 2, H / 2 - 30, 150, 700, a, { spacing: sp, gradient: true });
+    text(CONFIG.slogan, W / 2, H / 2 + 90, 40, 300, a * ease(ramp(t, 25.6, 26.6)), { spacing: 2, color: '#a1a1a6' });
+  }
+
+  finish(t);
+}
+
+/* ---------- preview player + export hooks ---------- */
+window.renderFrame = t => render(t);
+window.ready = prepare().then(() => { render(0); return true; });
+
+let playing = !/export/.test(location.search), start = performance.now(), offset = 0;
+document.getElementById('play').onclick = () => {
+  if (playing) offset = (offset + (performance.now() - start) / 1000) % DURATION; else start = performance.now();
+  playing = !playing;
+};
+function loop() {
+  if (playing) {
+    const t = (offset + (performance.now() - start) / 1000) % DURATION;
+    render(t); document.getElementById('tc').textContent = t.toFixed(1) + ' / ' + DURATION + ' с';
+  }
+  requestAnimationFrame(loop);
+}
+window.ready.then(() => { if (!/export/.test(location.search)) loop(); else document.getElementById('bar').remove(); });
+</script>
+</body>
+</html>
