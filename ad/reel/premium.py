@@ -55,7 +55,8 @@ SHOTS = [
     dict(kind='vid', id='35e8797c', ss=0.30, sp=1.0, b=(16, 19), m=(1.12, 1.18, (0, 0), (0, 0), 0, 0), stab=True, tin='zoom'),
     dict(kind='vid', id='8b284aef', ss=7.00, sp=1.0, b=(19, 21), m=(1.12, 1.16, (0, 0), (0, 0), 0, 0), stab=True),
     dict(kind='vid', id='fba69f2c', ss=2.80, sp=0.4, b=(21, 23), m=(1.08, 1.14, (0, 0), (0, 0), 0, 0), stab=True),
-    dict(kind='img', id='bfb32308', b=(23, 27), m=(1.02, 1.12, (0, 0.2), (0, -0.1), 0, 0), tin='flash', gain=1.16, scrim=0.0),
+    dict(kind='img', id='bfb32308', b=(23, 27), m=(1.42, 1.52, (1, 0.15), (1, -0.05), 0, 0),   # framed left of the tools on the floor/sill
+         tin='flash', gain=1.16, scrim=0.0),
     dict(kind='img', id='cfe8eb21', b=(27, 31), m=(1.10, 1.02, (0.3, 0), (0.0, 0), 0, 0), tin='dissolve', gain=1.13, scrim=0.0),
     dict(kind='img', id='b8a4b3b8', b=(31, 33), m=(1.06, 1.14, (-0.5, 0), (0.5, 0), 0, 0)),
     dict(kind='ba', id='fc303718', b=(33, 37), tin='dissolve'),
@@ -68,7 +69,7 @@ TITLES = [
     dict(label=None, lines=['Licht begint', 'bij het raam.'], t=(0.25, beat(6) - 0.15), size=112, weight=600, y=1110),
     dict(label='01', lines=['Op maat.'], t=(beat(8) + 0.05, beat(12) - 0.12), size=128, y=1150),
     dict(label='02', lines=['Geleverd.'], t=(beat(12) + 0.05, beat(16) - 0.12), size=128, y=1150),
-    dict(label='03', lines=['Geplaatst.'], t=(beat(16) + 0.05, beat(23) - 0.25), size=128, y=1150),
+    dict(label='03', lines=['Geplaatst.'], t=(beat(16) + 0.05, beat(23) - 0.5), size=128, y=1150),
     dict(label=None, lines=['Meer licht.'], t=(beat(23) + 0.35, beat(27) - 0.15), size=128, y=1150, dark=True),
     dict(label=None, lines=['Meer rust.'], t=(beat(27) + 0.25, beat(31) - 0.12), size=128, y=1150, dark=True),
     dict(label='PVC · ALUMINIUM · HOUT', lines=['Uw keuze.'], t=(beat(31) + 0.05, beat(33) - 0.1), size=128, y=1150),
@@ -565,7 +566,7 @@ def render_video(path, t_range=None):
             if s.c.get('tin') == 'flash':
                 g, a = light_leak(t - s.t0)
                 if g is not None:
-                    f = f + g * a * 0.9 + a * 0.35
+                    f = f + g * a * 0.55 + a * 0.16
         # scrim + titles
         layer, vis = title_layer(t)
         if vis > 0:
